@@ -17,6 +17,16 @@ If an item fails, fix it and run the checklist again. If it can't be fixed safel
 stop and explain what's wrong. After merging, confirm the GitHub Pages deployment succeeded and
 report the checklist results (one line per item).
 
+## Working alongside other Claudes (required)
+
+Other Claude sessions, on other accounts, work in this repo at the same time.
+- Before writing any code, find or create a GitHub issue for the work. If it is already assigned or labeled "in-progress" by someone else, do not touch it: pick other work or ask your human.
+- Claim it: assign it to your account, add the "in-progress" label, and comment "Claimed by <account> on <date>: <one-line plan>".
+- Within the first few minutes, open a draft PR from your own branch named claude/<issue-number>-<short-name>, linked to the issue. Never commit straight to main.
+- Before starting and before every push, check the other open PRs. If one changes the same files, stop and comment on both PRs before going on.
+- When done or stopping: merge through the PR, or remove the label and comment where you left off.
+- Main only changes through a PR with passing tests.
+
 ## House rules
 - Never change or lose saved data (history, settings, logs). No resets, no migrations without a safety copy.
 - When app files change, raise the offline-cache version (`training-vNN`) in `sw.js` and `index.html`.

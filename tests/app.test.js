@@ -732,8 +732,8 @@ const noOverflow = page => page.evaluate(() => document.documentElement.scrollWi
     await page.reload(); await page.waitForTimeout(500);
     const sn = await page.evaluate(async () => (await snapList()).map(x => x.reason));
     check("a safety copy is made before the data format upgrade and daily", sn.includes("upgrade") && sn.includes("daily"), sn.join(","));
-    check("data carries a version number", (await stored(page)).schema === 2);
-    check("the upgrade adds the list of deleted ids", JSON.stringify((await stored(page)).gone) === '{"sess":[],"wi":[]}');
+    check("data carries a version number", (await stored(page)).schema === 1);
+    check("no deleted-ids list is added until something is deleted (data untouched)", (await stored(page)).gone === undefined);
     await page.evaluate(() => { S.sessions = []; saveLocal(); });
     await page.evaluate(() => openSnapshots()); await page.waitForTimeout(300);
     let daily = null;

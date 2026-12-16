@@ -742,7 +742,7 @@ function setLang(l){
 const GROUP_MUSCLES = {legs:"QG",chest:"CT",back:"KB",shoulders:"S",biceps:"B",triceps:"T",abs:"A",other:""};
 const $app = document.getElementById("app");
 
-let S = {sessions:[], plan:null, settings:{count:7}, custom:[], updated:0, profile:{}, weighins:[], gone:{sess:[], wi:[]}};
+let S = {sessions:[], plan:null, settings:{count:7}, custom:[], updated:0, profile:{}, weighins:[]};
 let openHow = new Set(); let focus = null; let selSet = null; let howOpen = false;
 let rest = null, hold = null, actx = null, wakeLock = null;
 let prevTab = "today", tab = "today", filterGroup = "all", query = "", sheet = null;
@@ -808,10 +808,9 @@ async function useSnapshot(id){
 }
 
 /* ---------- data version: every format change gets an upgrade step, run after a safety copy ---------- */
-const DATA_VERSION = 2;
+const DATA_VERSION = 1;
 // MIGRATIONS[v] upgrades saved data from version v-1 to v.
-const MIGRATIONS = { 1: d => d,       // v1: first numbered format (same fields as before)
-  2: d => { if(!d.gone || typeof d.gone!=="object") d.gone = {sess:[], wi:[]}; return d; } };   // v2: ids of deleted workouts and weigh-ins
+const MIGRATIONS = { 1: d => d };     // v1: first numbered format (same fields as before)
 function upgradeData(){
   if(loadProblem) return;
   const from = +S.schema || 0;
@@ -845,13 +844,16 @@ function loadLocal(){
   S.sessions.forEach(migrate); if(S.plan) migrate(S.plan);
 }
 // Deleted workouts and weigh-ins: their ids are kept so a Drive sync or an import never brings them back by itself.
+// Optional field, created only on the first delete: existing saved data stays exactly as it was (no migration).
+const hasGone = () => !!S.gone && typeof S.gone==="object" && !Array.isArray(S.gone);
+function goneIds(k){ return hasGone() && Array.isArray(S.gone[k]) ? S.gone[k] : []; }
 function goneList(k){
-  if(!S.gone || typeof S.gone!=="object" || Array.isArray(S.gone)) S.gone = {sess:[], wi:[]};
+  if(!hasGone()) S.gone = {sess:[], wi:[]};
   if(!Array.isArray(S.gone[k])) S.gone[k] = [];
   return S.gone[k];
 }
 function markGone(k, id){ const l = goneList(k); if(!l.includes(id)) l.push(id); }
-function unGone(k, id){ const l = goneList(k), i = l.indexOf(id); if(i>=0) l.splice(i,1); }
+function unGone(k, id){ const l = goneIds(k), i = l.indexOf(id); if(i>=0) l.splice(i,1); }
 function takeGone(v){ const g = v && v.gone; if(!g || typeof g!=="object") return;
   ["sess","wi"].forEach(k=>(Array.isArray(g[k]) ? g[k] : []).forEach(id=>{ if(typeof id==="string" && id) markGone(k, id); })); }
 function myNumbered(){ return S.sessions.slice().sort((a,b)=>a.date.localeCompare(b.date)); }
@@ -1419,7 +1421,7 @@ function driveChanged(){ driveSave(); clearTimeout(driveRenderTimer); driveRende
 function backupData(){
   return {app:"training-log", version:2, exported:new Date().toISOString(), schema:S.schema||0,
     sessions:S.sessions, plan:S.plan||null, custom:S.custom, settings:S.settings, sheet:S.sheet||null,
-    profile:S.profile||{}, weighins:S.weighins||[], gone:{sess:goneList("sess").slice(), wi:goneList("wi").slice()}};
+    profile:S.profile||{}, weighins:S.weighins||[], ...(hasGone() ? {gone:{sess:goneIds("sess").slice(), wi:goneIds("wi").slice()}} : {})};
 }
 // Everything saved counts as a change worth backing up, including the workout in progress.
 function driveHash(){
@@ -2859,7 +2861,7 @@ document.getElementById("restore").addEventListener("change", async e=>{
 // What a restore would do. Workouts and weigh-ins are only ever added, never removed or changed.
 function restorePlan(v){
   const have = new Set(S.sessions.map(s=>s.id)), haveW = new Set(S.weighins.map(w=>w.id));
-  const gS = new Set(goneList("sess")), gW = new Set(goneList("wi"));
+  const gS = new Set(goneIds("sess")), gW = new Set(goneIds("wi"));
   const sess = (v.sessions||[]).filter(s=>s && s.id && Array.isArray(s.items));
   const wi = (v.weighins||[]).filter(w=>w && w.id && w.date && +w.w>0);
   const prof = v.profile && Object.keys(v.profile).length ? v.profile : null;

@@ -51,6 +51,11 @@ async function open(browser, url, seed, opts = {}) {
   return { ctx, page };
 }
 // Opens Settings with the gear (or stays there if the app already reopened on it)
+// Presses and holds a hold-to-confirm button (pattern 2) long enough to fire it
+async function holdIt(page, sel, ms = 1350) {
+  const b = await page.$(sel); await b.scrollIntoViewIfNeeded(); const r = await b.boundingBox();
+  await page.mouse.move(r.x + r.width / 2, r.y + r.height / 2); await page.mouse.down(); await page.waitForTimeout(ms); await page.mouse.up();
+}
 const toSettings = async page => { if (!(await page.$('[data-act="setclose"]'))) await page.click('[data-act="settings"]'); };
 const stored = page => page.evaluate(() => JSON.parse(localStorage.getItem("training-log-v1")));
 const noOverflow = page => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth);
@@ -727,12 +732,15 @@ const noOverflow = page => page.evaluate(() => document.documentElement.scrollWi
     await page.reload(); await page.waitForTimeout(500);
     const sn = await page.evaluate(async () => (await snapList()).map(x => x.reason));
     check("a safety copy is made before the data format upgrade and daily", sn.includes("upgrade") && sn.includes("daily"), sn.join(","));
-    check("data carries a version number", (await stored(page)).schema === 1);
+    check("data carries a version number", (await stored(page)).schema === 2);
+    check("the upgrade adds the list of deleted ids", JSON.stringify((await stored(page)).gone) === '{"sess":[],"wi":[]}');
     await page.evaluate(() => { S.sessions = []; saveLocal(); });
     await page.evaluate(() => openSnapshots()); await page.waitForTimeout(300);
     let daily = null;
-    for (const r of await page.$$('[data-act="usesnap"]')) if (/Daily copy/.test(await r.innerText())) { daily = r; break; }
-    await Promise.all([page.waitForNavigation(), daily.click()]);
+    for (const r of await page.$$('[data-act="snappick"]')) if (/Daily copy/.test(await r.innerText())) { daily = r; break; }
+    await daily.click();
+    check("a safety copy asks with hold to confirm, not a pop-up", !!(await page.$('.hold-ask [data-hold="usesnap"]')));
+    await Promise.all([page.waitForNavigation(), holdIt(page, '[data-hold="usesnap"]')]);
     check("a safety copy brings lost workouts back", (await stored(page)).sessions.length === 1);
     await page.evaluate(() => { window.__set = Storage.prototype.setItem; Storage.prototype.setItem = function () { const e = new Error("full"); e.name = "QuotaExceededError"; throw e; }; S.settings.count = 6; saveLocal(); });
     await page.waitForTimeout(100);
@@ -789,6 +797,8 @@ const noOverflow = page => page.evaluate(() => document.documentElement.scrollWi
     await page.click('[data-tab="today"]'); await page.click('[data-act="open"][data-i="0"]'); await page.click('#ctaBox [data-act="done"]'); await page.waitForTimeout(4800);
     check("no Drive upload on every set tap mid-workout", ups() === u0);
     await page.click('#ctaBox [data-act="done"]'); await page.waitForTimeout(5200);
+    check("no Drive upload while the Undo bar can still take the workout back", backup().sessions.length === 1 && await page.isVisible(".utoast"));
+    await page.waitForTimeout(3400);
     check("finished workout is backed up to Drive", backup().sessions.length === 2);
     await ctx.close();
     const ctx2 = await browser.newContext({ viewport: { width: 375, height: 667 }, serviceWorkers: "block" });
@@ -813,7 +823,7 @@ const noOverflow = page => page.evaluate(() => document.documentElement.scrollWi
     check("the Drive backup now holds everything from both", backup().sessions.length === 3 && backup().weighins.length === 1);
     // the workout in progress is backed up too, after a pause
     await p3.evaluate(() => { DRIVE.LIVE_DELAY = 300; });
-    await p3.click('[data-tab="today"]'); await p3.click('[data-act="open"][data-i="0"]'); await p3.click('#ctaBox [data-act="done"]'); await p3.waitForTimeout(1200);
+    await p3.click('[data-tab="today"]'); await p3.click('[data-act="open"][data-i="0"]'); await p3.click('#ctaBox [data-act="done"]'); await p3.waitForTimeout(8200);   // 7 s Undo window, then the quiet delay
     check("the workout in progress is in the Drive backup", !!(backup().plan && backup().plan.items.some(it => it.sets.some(st => st.done))));
     await ctx3.close();
   }
@@ -836,6 +846,125 @@ const noOverflow = page => page.evaluate(() => document.documentElement.scrollWi
     check("Reload switches to the new version", keys.includes("training-v999"), keys.join(","));
     check("an update never deletes Gitara's offline files", keys.includes("gitara-v1"), keys.join(","));
     serve.swOverride = null;
+    await ctx.close();
+  }
+
+  // ---------------------------------------------------------------- motion standard (Cookbook ui-motion-standards)
+  // Every pattern: assert the end state, once with motion and once with reduced motion emulated.
+  for (const rm of ["no-preference", "reduce"]) {
+    console.log(`motion standard (${rm === "reduce" ? "reduced motion" : "full motion"})`);
+    const tag = s => `${s} [${rm}]`;
+    const sess = [0, 1].map(k => ({ id: "m" + k, date: day(20 + k), v: 2, items: [{ ex: 0, sets: [{ w: 50, r: 8 }] }] }));
+    const seed = baseSeed({ sessions: sess, weighins: [{ id: "wq", date: day(3).slice(0, 10), w: 80 }],
+      plan: { created: "", v: 2, items: [{ ex: 0, sets: [{ w: 60, r: 8, done: false }] }, { ex: 31, sets: [{ w: 0, r: 10, done: false }] }] } });
+    const { ctx, page } = await open(browser, URL, seed);
+    await page.emulateMedia({ reducedMotion: rm });
+    let dialogs = 0; page.on("dialog", () => dialogs++);
+
+    // 1 toggle squash: real switches, flipped by tap and by keyboard
+    await toSettings(page);
+    const sw = '[role="switch"][data-act="rirset"]';
+    const before = await page.getAttribute(sw, "aria-checked");
+    await page.click(sw);
+    check(tag("a switch flips aria-checked"), (await page.getAttribute(sw, "aria-checked")) !== before && (await page.evaluate(() => rirOn())) === (before !== "true"));
+    await page.focus(sw); await page.keyboard.press("Space");
+    check(tag("a switch works by keyboard"), (await page.getAttribute(sw, "aria-checked")) === before);
+    check(tag("every on/off setting is a switch"), (await page.$$('.toggle:not([role="switch"])')).length === 0 && (await page.$$('[role="switch"]')).length >= 3);
+
+    // 4 tap pill glide: the chosen chip ends selected
+    await page.click('[data-act="restset"][data-v="90"]');
+    check(tag("a chip moves the selection"), await page.evaluate(() => S.settings.rest === "90" && document.querySelector('[data-act="restset"].on').dataset.v === "90"));
+
+    // 2 hold to confirm (Drive disconnect), with a stand-in connection
+    await page.evaluate(() => { Object.assign(drive, { connected: true, email: "me@example.com" }); render(); });
+    await page.click('[data-act="driveask"]');
+    check(tag("disconnect asks with hold to confirm, no pop-up"), await page.isVisible('[data-hold="drivedisconnect"]') && dialogs === 0);
+    await holdIt(page, '[data-hold="drivedisconnect"]', 400);
+    check(tag("letting go early does nothing"), await page.evaluate(() => drive.connected));
+    await page.focus('[data-hold="drivedisconnect"]'); await page.keyboard.down("Space"); await page.waitForTimeout(1350); await page.keyboard.up("Space");
+    check(tag("holding Space for 1.2 s confirms"), await page.evaluate(() => !drive.connected));
+
+    // 6 button to progress: busy (no %), then a tick, then back
+    await page.evaluate(() => { Object.assign(drive, { connected: true, email: "me@example.com" }); window.driveBackupNow = () => new Promise(r => setTimeout(() => r(Date.now()), 500)); render(); });
+    await page.click('[data-act="drivenow"]');
+    const bz = await page.$eval('[data-act="drivenow"]', b => ({ s: b.dataset.s, busy: b.getAttribute("aria-busy"), t: b.innerText }));
+    check(tag("Back up now turns into a busy bar without a made-up percentage"), bz.s === "busy" && bz.busy === "true" && !/%/.test(bz.t), JSON.stringify(bz));
+    await page.waitForTimeout(700);
+    check(tag("then shows the tick"), (await page.getAttribute('[data-act="drivenow"]', "data-s")) === "ok");
+    await page.waitForTimeout(1900);
+    check(tag("then goes back to the button"), (await page.getAttribute('[data-act="drivenow"]', "data-s")) === "");
+
+    // 5 skeleton while Drive answers, then the real sheet
+    await page.evaluate(() => { window.driveReadBackup = () => new Promise(r => setTimeout(() => r({ app: "training-log", sessions: [], weighins: [] }), 600)); window.driveCopies = async () => []; });
+    await page.click('[data-act="driverestore"]');
+    check(tag("the Drive list shows a skeleton while it loads"), (await page.$$(".row.skel")).length === 3 && !!(await page.$('[aria-busy="true"]')));
+    await page.waitForSelector('[data-act="dorestore"]', { timeout: 3000 });
+    check(tag("the skeleton is replaced by the real list"), (await page.$$(".row.skel")).length === 0);
+    await page.evaluate(() => { sheet = null; Object.assign(drive, { connected: false }); render(); });
+
+    // 11 undo toast: delete a workout, Undo puts it back exactly
+    await page.click('[data-tab="history"]');
+    const n0 = await page.evaluate(() => S.sessions.length);
+    await page.evaluate(() => { sheet = { type: "summary", id: "m0" }; render(); });
+    check(tag("a new sheet's contents cascade in"), !!(await page.$(".sheet.cas")));
+    await page.click('[data-act="delsess"]');
+    check(tag("delete shows an Undo bar with a countdown, no pop-up"), dialogs === 0 && await page.isVisible(".utoast .ucd") && /Undo/.test(await page.textContent(".utoast")));
+    check(tag("the deleted id is kept so Drive can't bring it back"), JSON.stringify((await stored(page)).gone.sess) === '["m0"]' && (await stored(page)).sessions.length === n0 - 1);
+    await page.click(".utoast button");
+    check(tag("Undo puts the workout back where it was"), await page.evaluate(() => S.sessions.length === 2 && S.sessions[0].id === "m0" && !S.gone.sess.length && sheet && sheet.id === "m0"));
+    // 13 number roll ends on the real count
+    await page.evaluate(() => { sheet = null; render(); });
+    await page.evaluate(() => { sheet = { type: "summary", id: "m0" }; render(); });
+    await page.click('[data-act="delsess"]');
+    await page.waitForTimeout(rm === "reduce" ? 100 : 1100);
+    check(tag("the workout count rolls to the new number"), (await page.textContent('[data-roll="h-total"]')).trim() === String(n0 - 1));
+    await page.waitForTimeout(rm === "reduce" ? 7300 : 6300);
+    check(tag("after 7 s the bar closes and the delete stays"), !(await page.$(".utoast")) && (await stored(page)).sessions.length === n0 - 1);
+    const rp = await page.evaluate(() => { const r = restorePlan({ sessions: [{ id: "m0", date: new Date().toISOString(), v: 2, items: [{ ex: 0, sets: [{ w: 1, r: 1 }] }] }] }); return [r.newSess.length, r.goneSess.length]; });
+    check(tag("a backup holding the deleted workout doesn't add it back by itself"), rp[0] === 0 && rp[1] === 1);
+    // restore on purpose: the "include deleted" switch brings it back
+    await page.evaluate(() => { sheet = { type: "restore", file: "x", data: { app: "training-log", sessions: [{ id: "m0", date: new Date().toISOString(), v: 2, items: [{ ex: 0, sets: [{ w: 50, r: 8 }] }] }] } }; render(); });
+    check(tag("the restore sheet offers to include deleted ones, off by default"), (await page.getAttribute('[data-act="incgone"]', "aria-checked")) === "false");
+    await page.click('[data-act="incgone"]');
+    check(tag("the include switch turns on"), (await page.getAttribute('[data-act="incgone"]', "aria-checked")) === "true");
+    await page.click('[data-act="dorestore"]');
+    check(tag("restoring with it on brings the deleted workout back"), await page.evaluate(() => S.sessions.some(s => s.id === "m0") && !S.gone.sess.includes("m0")));
+
+    // weigh-in: 12 shake on error, then delete with Undo
+    await page.click('[data-tab="body"]');
+    await page.evaluate(() => { sheet = { type: "weighin" }; render(); });
+    await page.fill("#wi-w", ""); await page.click('[data-act="wisave"]');
+    check(tag("a wrong weight is flagged in words next to the field"), (await page.getAttribute("#wi-w", "aria-invalid")) === "true" && /Enter your weight in kg/.test(await page.textContent(".ferr")));
+    await page.fill("#wi-w", "81");
+    check(tag("fixing it clears the error"), !(await page.getAttribute("#wi-w", "aria-invalid")) && !(await page.$(".ferr")));
+    await page.evaluate(() => { sheet = { type: "weighin", id: "wq" }; render(); });
+    await page.click('[data-act="widel"]');
+    check(tag("deleting a weigh-in offers Undo"), dialogs === 0 && await page.isVisible(".utoast") && (await stored(page)).gone.wi.includes("wq"));
+    await page.click(".utoast button");
+    check(tag("Undo brings the weigh-in back"), await page.evaluate(() => S.weighins.some(w => w.id === "wq") && !S.gone.wi.length));
+
+    check(tag("Undo reopens the weigh-in you were on"), await page.evaluate(() => !!sheet && sheet.id === "wq"));
+    await page.evaluate(() => { sheet = null; render(); });
+    // Today: remove exercise and discard become Undo
+    await page.click('[data-tab="today"]'); await page.click('[data-act="open"][data-i="0"]');
+    await page.click('[data-act="removefocus"]');
+    check(tag("remove exercise offers Undo"), dialogs === 0 && await page.isVisible(".utoast") && await page.evaluate(() => S.plan.items.length === 1));
+    await page.click(".utoast button");
+    check(tag("Undo puts the exercise back"), await page.evaluate(() => S.plan.items.length === 2 && S.plan.items[0].ex === 0));
+    await page.evaluate(() => { focus = null; render(false); });
+    await page.click('[data-act="discard"]');
+    check(tag("discard offers Undo"), dialogs === 0 && await page.evaluate(() => S.plan === null) && await page.isVisible(".utoast"));
+    await page.click(".utoast button");
+    check(tag("Undo brings today's workout back"), await page.evaluate(() => !!S.plan && S.plan.items.length === 2));
+
+    // 17 confetti only for the rare win: the monthly goal
+    await page.evaluate(() => { S.settings.monthGoal = 1; delete S.settings.goalWon; S.sessions = S.sessions.filter(s => new Date(s.date) < new Date(new Date().getFullYear(), new Date().getMonth(), 1)); S.plan.items = [S.plan.items[0]]; saveLocal(); render(); });
+    await page.click('[data-act="open"][data-i="0"]'); await page.click('#ctaBox [data-act="done"]');
+    await page.waitForTimeout(150);
+    check(tag("reaching the monthly goal is celebrated once"), await page.evaluate(() => !!S.settings.goalWon) && /Monthly goal reached/.test((await page.textContent(".toast")) || ""));
+    check(tag("confetti only with motion on"), rm === "reduce" ? !(await page.$(".confetti")) : !!(await page.$(".confetti")));
+    check(tag("no pop-ups anywhere in these flows"), dialogs === 0);
+    check(tag("no errors"), !page.errors.length, page.errors.join(" | "));
     await ctx.close();
   }
 

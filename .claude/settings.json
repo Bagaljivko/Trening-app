@@ -1,4 +1,15 @@
 {
+  "env": {
+    "PONYTAIL_DEFAULT_MODE": "ultra"
+  },
+  "extraKnownMarketplaces": {
+    "ponytail": {
+      "source": {
+        "source": "github",
+        "repo": "DietrichGebert/ponytail"
+      }
+    }
+  },
   "permissions": {
     "deny": [
       "Read(./.env)",
@@ -19,5 +30,36 @@
         ]
       }
     ]
+  },
+  "enabledPlugins": {
+    "ponytail@ponytail": true,
+    "apollo@synced": false,
+    "bug-ticket-tracker@synced": false,
+    "cde@synced": false,
+    "cfup@synced": false,
+    "cold-deal-email@synced": false,
+    "common-room@synced": false,
+    "cs-onboarding-audit@synced": false,
+    "cs-pipeline-check@synced": false,
+    "fs@synced": false,
+    "hhh@synced": false,
+    "ilija-style@synced": false,
+    "lemlist-outreach@synced": false,
+    "lf-counter-audit@synced": false,
+    "lll@synced": false,
+    "post-call-followup@synced": false,
+    "productivity@synced": false,
+    "sales@synced": false,
+    "sales-pipeline-check@synced": false,
+    "sales-team-review@synced": false,
+    "snitcher-bug-ticket@synced": false,
+    "snitcher-pptx@synced": false,
+    "snitcher-sales-pricing@synced": false,
+    "sss@synced": false,
+    "ttp@synced": false,
+    "ttt@synced": false,
+    "unr@synced": false,
+    "uuu@synced": false,
+    "vvv@synced": false
   }
 }

@@ -37,7 +37,7 @@ Other Claude sessions, on other accounts, work in this repo at the same time.
 ## Cookbook (my reusable recipes and house rules)
 
 Cookbook: github.com/Bagaljivko/Cookbook. Follow its PRINCIPLES.md and every file in its rules/ folder.
-Cookbook last read: 2026-12-22 · spend-fewer-github-minutes
+Cookbook last read: 2026-12-24 · CLAUDE-SNIPPET guards (owner's standard)
 
 - Every session, also after compaction: follow me/CLAUDE.md (who I am and how I work, ~35 lines). Open the other
   me/ files only when its table says so.
@@ -49,6 +49,12 @@ Cookbook last read: 2026-12-22 · spend-fewer-github-minutes
 - Every session: rules/think-before-coding.md. Don't guess (two readings: show both), change only what the task
   needs, prove it with a check. Grill me (question rounds, each with a recommended answer) before the first code
   of a new project and before any bigger change; small fixes skip it.
+- Guards (owner's standard): a rule can be ignored, a guard can't. A project with real data, a live deploy or a
+  shared main installs the Cookbook's recipes/claude-code-guard-hooks.md now (no force push, no secrets, no live
+  database reset, ask before work is thrown away), plus a push guard that runs its own checks if it has a check
+  script. Small apps without live data skip it. Test the guard once; if hooks don't run there, say so.
+- Websites (landing pages, marketing sites; not app screens): always build with a design skill, MotionSites Web
+  Builder first (owner's standing OK). Install, scan and media rules: the Cookbook's recipes/web-design-ideas.md.
 
 - First time: read PRINCIPLES.md and every rules/ file (search INDEX.md when needed, don't read it whole), then set "Cookbook last read" to the newest
   CHANGELOG.md entry (date · name).

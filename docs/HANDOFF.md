@@ -15,3 +15,10 @@ they are not copied here.
 - End-of-session Cookbook give-back on the cheapest model: a `haiku` subagent writes it, and the Cookbook's
   `inbox.md` is the fallback for anything it can't place (see the Cookbook block in `CLAUDE.md`).
 - `rules/think-before-coding.md`: grill the owner before a new project or a bigger change.
+
+## Guards
+
+`.claude/hooks/guard.mjs` blocks force pushes, skipped git hooks and secret files, and asks before work is thrown
+away or a check (workflow, the guards themselves) is changed. `.claude/hooks/push-guard.mjs` blocks a `git push`
+when the app's JavaScript doesn't parse or app files changed without a new `training-vNN`. Both follow the Cookbook's
+`recipes/claude-code-guard-hooks.md`; they are a seatbelt, not a replacement for the test suite and `CHECKLIST.md`.

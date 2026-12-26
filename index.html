@@ -106,7 +106,7 @@ html,body,body *{touch-action:pan-x pan-y}
    menu, no Android selection handles). Only text you type and the shared app link stay selectable. */
 html,body,body *{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
 img,svg{-webkit-user-drag:none}
-input,textarea,select,[contenteditable],.qr-url,.qr-url *{-webkit-user-select:text;user-select:text;-webkit-touch-callout:default}
+input,textarea,select,[contenteditable]{-webkit-user-select:text;user-select:text;-webkit-touch-callout:default}
 /* native feel: the app frame never bounces or rubber-bands; phones never resize text on their own */
 html{height:100%;background:var(--bg);scroll-padding-top:env(safe-area-inset-top,0px);overscroll-behavior:none;-webkit-text-size-adjust:100%;text-size-adjust:100%}
 body{overscroll-behavior:none}
@@ -2567,8 +2567,8 @@ $app.addEventListener("click", e=>{
   }
 });
 /* ---------- native feel: sheets, scrolling, long-press, haptics ---------- */
-// Long-press never opens the browser menu (Android) — except on text you type and the shared link.
-document.addEventListener("contextmenu", e=>{ if(!e.target.closest("input,textarea,select,.qr-url")) e.preventDefault(); });
+// Long-press never opens the browser menu (Android) — except in fields where you type.
+document.addEventListener("contextmenu", e=>{ if(!e.target.closest("input,textarea,select")) e.preventDefault(); });
 // Nearest element that can actually scroll (a sheet's body, a long list in the hold pop-up...).
 function scrollerOf(el){
   for(; el && el!==document.body && el!==document.documentElement; el=el.parentElement){

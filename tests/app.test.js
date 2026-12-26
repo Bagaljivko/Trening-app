@@ -708,6 +708,10 @@ const noOverflow = page => page.evaluate(() => document.documentElement.scrollWi
     await page.waitForSelector(".qr-box svg");
     const qr = await page.evaluate(() => ({ url: document.querySelector(".qr-url").textContent, app: appUrl(), w: document.querySelector(".qr-box").getBoundingClientRect().width }));
     check(`${w}px: share sheet shows a QR code for the app link`, qr.url === qr.app && qr.w >= 200, JSON.stringify(qr));
+    // Owner, 2026-12-26: a tap on text never opens a Google search, so NO visible text may be selectable
+    const selectable = await page.evaluate(() => [...document.querySelectorAll("body, body *")].filter(e => !e.matches("input,textarea,select,option,script,style")
+      && [...e.childNodes].some(n => n.nodeType === 3 && n.data.trim()) && getComputedStyle(e).userSelect !== "none").map(e => e.className || e.tagName));
+    check(`${w}px: no text can be selected, the share link too`, !selectable.length, selectable.join(","));
     check(`${w}px: share sheet has no sideways scroll`, await noOverflow(page));
     if (w === 375) {
       await page.click(".sheet-h [data-act='close']");

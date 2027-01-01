@@ -685,6 +685,22 @@ const noOverflow = page => page.evaluate(() => document.documentElement.scrollWi
     await ctx.close();
   }
 
+  // ---------------------------------------------------------------- the work comes first
+  console.log("the work comes first (small phone)");
+  {
+    const day = n => new Date(Date.now() - n * 864e5).toISOString();
+    const items = [1, 2, 3, 4, 5].map(ex => ({ ex, sets: [1, 2, 3].map(() => ({ w: 42.5, r: 8, done: false })) }));
+    const { ctx, page } = await open(browser, URL, baseSeed({ plan: { created: "", v: 2, items },
+      sessions: [1, 3, 8].map((d, k) => ({ id: "s" + k, date: day(d), items: [{ ex: 1, sets: [1, 2, 3].map(() => ({ w: 42.5, r: 8, done: true })) }] })) }));
+    const above = (sel, bar) => page.evaluate(([sel, bar]) => { const top = document.querySelector(bar).getBoundingClientRect().top; return [...document.querySelectorAll(sel)].filter(e => e.getBoundingClientRect().bottom <= top).length; }, [sel, bar]);
+    const rows = await above('[data-act="open"][data-i]', ".dock .cta");
+    check("Today shows at least three exercises without scrolling", rows >= 3, String(rows));
+    await page.click('[data-act="open"][data-i="0"]'); await page.waitForTimeout(400);
+    const sets = await above(".set", ".fdock .cta");
+    check("the set buttons are visible without scrolling", sets >= 3, String(sets));
+    await ctx.close();
+  }
+
   // ---------------------------------------------------------------- timed hold and goals
   console.log("timed hold and goals");
   {
